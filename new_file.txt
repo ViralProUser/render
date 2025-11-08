@@ -1,0 +1,52 @@
+# Base n8n image
+FROM docker.io/n8nio/n8n:latest
+WORKDIR /data
+
+# Temporarily run as root to install pnpm / global packages if needed
+USER root
+
+# Make sure pnpm is available in PATH for root during build
+ENV PNPM_HOME=/root/.pnpm
+ENV PATH=$PNPM_HOME:$PATH
+
+# Optionally preinstall community nodes at build time.
+# Pass them as a single build-arg (space-separated) to preinstall, otherwise skip.
+# Example:
+# docker build --build-arg COMMUNITY_PACKAGES="@brave/n8n-nodes-brave-search @tavily/n8n-nodes-tavily" -t my-n8n .
+ARG COMMUNITY_PACKAGES=""
+
+RUN npm install -g pnpm && \
+    pnpm setup && \
+    if [ -n "$COMMUNITY_PACKAGES" ]; then \
+      pnpm add -g $COMMUNITY_PACKAGES && \
+      pnpm store prune; \
+    fi && \
+    npm cache clean --force
+
+# Switch back to unprivileged user (same as official image)
+USER node
+
+# Expose n8n default port
+EXPOSE 5678
+
+# Non-sensitive/default environment variables (do NOT put secrets here)
+ENV DB_TYPE=postgresdb
+ENV EXECUTIONS_DATA_MAX_AGE=720
+ENV EXECUTIONS_DATA_PRUNE=true
+ENV GENERIC_TIMEZONE=Europe/Paris
+ENV N8N_COMMUNITY_PACKAGES=""
+ENV N8N_DATABASE_MIGRATION_STRATEGY=auto
+ENV N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=false
+ENV N8N_HOST=0.0.0.0
+ENV N8N_PROTOCOL=https
+ENV N8N_PROXY_HOPS=1
+ENV N8N_SECURE_COOKIE=false
+ENV N8N_PORT=5678
+ENV NODE_ENV=production
+
+# IMPORTANT: Do NOT bake credentials or encryption keys into the image.
+# Provide sensitive values (DB credentials, N8N_ENCRYPTION_KEY, BASIC auth password, etc.)
+# at runtime via environment variables, Docker secrets, or a mounted .env file.
+#
+# Start n8n
+CMD ["n8n"]
